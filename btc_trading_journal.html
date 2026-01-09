@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Trading Journal</title>
+
+<style>
+body {
+  background:#020617;
+  color:#e5e7eb;
+  font-family: Arial, sans-serif;
+  padding:20px;
+}
+
+h1 {
+  text-align:center;
+}
+
+button {
+  padding:6px 10px;
+  cursor:pointer;
+}
+
+.plus {
+  background:#22c55e;
+  color:black;
+  font-size:16px;
+}
+
+table {
+  width:100%;
+  border-collapse:collapse;
+  margin-top:15px;
+}
+
+th, td {
+  border:1px solid #334155;
+  padding:6px;
+  vertical-align:top;
+  text-align:left;
+}
+
+th {
+  background:#1e293b;
+}
+
+select, input, textarea {
+  width:100%;
+  background:#020617;
+  color:#e5e7eb;
+  border:1px solid #475569;
+}
+
+textarea {
+  resize:vertical;
+  min-height:40px;
+}
+
+.locked {
+  opacity:0.6;
+}
+
+/* Checklist layout */
+.checklist-col {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+
+.check-item {
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+
+/* Notes hover */
+.tooltip {
+  position:relative;
+}
+.tooltip:hover::after {
+  content: attr(data-tip);
+  position:absolute;
+  bottom:120%;
+  left:50%;
+  transform:translateX(-50%);
+  background:#020617;
+  border:1px solid #475569;
+  padding:8px;
+  width:260px;
+  font-size:12px;
+  z-index:100;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Trading Journal</h1>
+<button class="plus" onclick="addTrade()">➕ New Trade</button>
+
+<table>
+<thead>
+<tr>
+  <th>#</th>
+  <th>Date</th>
+  <th>Time</th>
+  <th>Instrument</th>
+  <th>Setup</th>
+  <th>Checklist</th>
+  <th>OI</th>
+  <th>VMC HTF</th>
+  <th>VMC LTF</th>
+  <th>SL Hit</th>
+  <th>Result ($)</th>
+  <th>Notes</th>
+  <th>🔒</th>
+  <th>🗑</th>
+</tr>
+</thead>
+
+<tbody id="journal"></tbody>
+</table>
+
+<script>
+let trades = JSON.parse(localStorage.getItem("btcJournal")) || [];
+
+const checklistMap = {
+  A: ["Liquidity Sweep","Reclaim","Strong Rejection"],
+  B: ["Clear Range","Extreme Entry","Rejection Candle"],
+  C: ["Impulse","Pullback","Rejection"]
+};
+
+function now() {
+  let d = new Date();
+  return {
+    date: d.toLocaleDateString(),
+    time: d.toLocaleTimeString()
+  };
+}
+
+function addTrade() {
+  let t = now();
+  trades.push({
+    date: t.date,
+    time: t.time,
+    instrument: "BITCOIN",
+    setup: "A",
+    checklist: [],
+    oi: "Increasing",
+    vmcH: "In favour",
+    vmcL: "In favour",
+    sl: "No",
+    result: "",
+    notes: "",
+    locked: false
+  });
+  save();
+}
+
+function toggleChecklist(i, item) {
+  if (!Array.isArray(trades[i].checklist)) {
+    trades[i].checklist = [];
+  }
+  let idx = trades[i].checklist.indexOf(item);
+  if (idx === -1) trades[i].checklist.push(item);
+  else trades[i].checklist.splice(idx, 1);
+  save(false);
+}
+
+function save(rerender = true) {
+  localStorage.setItem("btcJournal", JSON.stringify(trades));
+  if (rerender) render();
+}
+
+function render() {
+  let tbody = document.getElementById("journal");
+  tbody.innerHTML = "";
+
+  trades.forEach((t, i) => {
+    if (!Array.isArray(t.checklist)) t.checklist = [];
+
+    let tr = document.createElement("tr");
+    if (t.locked) tr.classList.add("locked");
+
+    tr.innerHTML = `
+<td>${i + 1}</td>
+<td>${t.date}</td>
+<td>${t.time}</td>
+
+<td>
+<select ${t.locked ? "disabled" : ""}
+onchange="trades[${i}].instrument=this.value;save()">
+  <option ${t.instrument==="BITCOIN"?"selected":""}>BITCOIN</option>
+  <option ${t.instrument==="GOLD"?"selected":""}>GOLD</option>
+  <option ${t.instrument==="OTHER"?"selected":""}>OTHER</option>
+</select>
+</td>
+
+<td>
+<select ${t.locked ? "disabled" : ""}
+onchange="trades[${i}].setup=this.value;trades[${i}].checklist=[];save()">
+  <option ${t.setup==="A"?"selected":""}>A</option>
+  <option ${t.setup==="B"?"selected":""}>B</option>
+  <option ${t.setup==="C"?"selected":""}>C</option>
+</select>
+</td>
+
+<td>
+<div class="checklist-col">
+${checklistMap[t.setup].map(c => `
+  <label class="check-item">
+    <input type="checkbox"
+      ${t.locked ? "disabled" : ""}
+      ${t.checklist.includes(c) ? "checked" : ""}
+      onclick="toggleChecklist(${i}, '${c}')">
+    <span>${c}</span>
+  </label>
+`).join("")}
+</div>
+</td>
+
+<td>
+<select ${t.locked ? "disabled" : ""}
+onchange="trades[${i}].oi=this.value;save()">
+  <option ${t.oi==="Increasing"?"selected":""}>Increasing</option>
+  <option ${t.oi==="Decreasing"?"selected":""}>Decreasing</option>
+  <option ${t.oi==="Sideways"?"selected":""}>Sideways</option>
+</select>
+</td>
+
+<td>
+<select ${t.locked ? "disabled" : ""}
+onchange="trades[${i}].vmcH=this.value;save()">
+  <option ${t.vmcH==="In favour"?"selected":""}>In favour</option>
+  <option ${t.vmcH==="Against"?"selected":""}>Against</option>
+  <option ${t.vmcH==="Not conclusive"?"selected":""}>Not conclusive</option>
+</select>
+</td>
+
+<td>
+<select ${t.locked ? "disabled" : ""}
+onchange="trades[${i}].vmcL=this.value;save()">
+  <option ${t.vmcL==="In favour"?"selected":""}>In favour</option>
+  <option ${t.vmcL==="Against"?"selected":""}>Against</option>
+  <option ${t.vmcL==="Not conclusive"?"selected":""}>Not conclusive</option>
+</select>
+</td>
+
+<td>
+<select ${t.locked ? "disabled" : ""}
+onchange="trades[${i}].sl=this.value;save()">
+  <option ${t.sl==="No"?"selected":""}>No</option>
+  <option ${t.sl==="Yes"?"selected":""}>Yes</option>
+</select>
+</td>
+
+<td>
+<input ${t.locked ? "disabled" : ""}
+value="${t.result}"
+onblur="trades[${i}].result=this.value;save()">
+</td>
+
+<td class="tooltip" data-tip="${t.notes || 'No notes'}">
+<textarea ${t.locked ? "disabled" : ""}
+onblur="trades[${i}].notes=this.value;save()">${t.notes}</textarea>
+</td>
+
+<td>
+<button onclick="trades[${i}].locked=!trades[${i}].locked;save()">
+${t.locked ? "Unlock" : "Lock"}
+</button>
+</td>
+
+<td>
+<button onclick="!trades[${i}].locked && confirm('Delete trade?') && (trades.splice(${i},1),save())">
+Delete
+</button>
+</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+render();
+</script>
+
+</body>
+</html>
